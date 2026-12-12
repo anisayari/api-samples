@@ -4,15 +4,28 @@ From this directory, install the clients with
 `python3 -m pip install google-api-python-client google-auth-oauthlib`.
 Enable the YouTube Data API v3 for your Google Cloud project.
 
+Run the examples from this directory so that Python can import
+`youtube_read_only.py`. If you copy an example, copy this helper alongside it.
+
 * Run `python3 search.py --q surfing --max-results 10` with
   `YOUTUBE_API_KEY` set in the environment. This example fetches one search
-  page with between 1 and 50 results.
-* Run `python3 my_uploads.py --client-secrets /path/to/client_secret.json`
-  with a **Desktop app** OAuth client. The browser redirects to a temporary
-  loopback listener. The script requests read-only access and lists all
-  pages of the channel’s uploads.
-* Run `python3 -m unittest test_read_only.py` to exercise both examples
-  with simulated API responses. No credentials or network access are needed.
+  page with between 1 and 50 results. To request at most two pages, add
+  `--max-pages 2`. Every extra page consumes additional API quota.
+* Run `python3 quickstart.py --username GoogleDevelopers` to look up a
+  channel by its legacy username. An unavailable view count is reported
+  separately from a count of zero.
+* Run `python3 my_uploads.py` to list all pages of the channel’s uploads.
+* Run `python3 list_broadcasts.py --broadcast-status upcoming` to list
+  scheduled broadcasts. Other filters are `active`, `completed` and `all`.
+
+The three signed-in examples accept `--client-secrets /path/to/client_secret.json`
+for your **Desktop app** OAuth client. The callback uses a temporary loopback
+listener, requests read-only access and keeps the token in memory for the
+duration of the command. No manual authorization code is required.
+
+Run `python3 -m unittest test_read_only.py` to exercise the four examples with
+simulated responses and the YouTube discovery document bundled with the client.
+Tests need neither credentials nor a network connection.
 
 Keep credentials outside the repository. The older examples below may
 require different Python and OAuth versions.

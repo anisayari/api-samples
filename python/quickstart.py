@@ -1,44 +1,39 @@
-# Sample Python code for user authorization
+#!/usr/bin/env python3
+"""Read a YouTube channel's public details using a Desktop app OAuth client."""
 
-import os
+import argparse
+import sys
 
-import google.oauth2.credentials
+from youtube_read_only import get_authenticated_service, iter_items, report_errors
 
-from googleapiclient.discovery import build
-from googleapiclient.errors import HttpError
-from google_auth_oauthlib.flow import InstalledAppFlow
-
-# The CLIENT_SECRETS_FILE variable specifies the name of a file that contains
-# the OAuth 2.0 information for this application, including its client_id and
-# client_secret.
-CLIENT_SECRETS_FILE = "client_secret.json"
-
-# This OAuth 2.0 access scope allows for full read/write access to the
-# authenticated user's account and requires requests to use an SSL connection.
-SCOPES = ['https://www.googleapis.com/auth/youtube.force-ssl']
-API_SERVICE_NAME = 'youtube'
-API_VERSION = 'v3'
-
-def get_authenticated_service():
-  flow = InstalledAppFlow.from_client_secrets_file(CLIENT_SECRETS_FILE, SCOPES)
-  credentials = flow.run_console()
-  return build(API_SERVICE_NAME, API_VERSION, credentials = credentials)
 
 def channels_list_by_username(service, **kwargs):
-  results = service.channels().list(
-    **kwargs
-  ).execute()
-  
-  print('This channel\'s ID is %s. Its title is %s, and it has %s views.' %
-       (results['items'][0]['id'],
-        results['items'][0]['snippet']['title'],
-        results['items'][0]['statistics']['viewCount']))
+  channels = service.channels()
+  results = iter_items(channels, channels.list(**kwargs), max_pages=1)
+  channel = next(results, None)
+  if not channel:
+    print('No channel found for that username.')
+    return
+  name = (channel.get('snippet') or {}).get('title') or '(untitled)'
+  views = (channel.get('statistics') or {}).get('viewCount')
+  print(f"{name} ({channel.get('id') or 'ID unavailable'})")
+  print('Views:', views if views is not None else 'unavailable')
+
+
+@report_errors
+def main():
+  parser = argparse.ArgumentParser(description=__doc__)
+  parser.add_argument('--client-secrets', default='client_secret.json',
+                      help='Path to your Desktop app OAuth client JSON')
+  parser.add_argument('--username', default='GoogleDevelopers', help='Legacy YouTube username')
+  options = parser.parse_args()
+  username = options.username.strip()
+  if not username:
+    parser.error('--username cannot be empty')
+  service = get_authenticated_service(options.client_secrets)
+  channels_list_by_username(service, part='snippet,statistics', forUsername=username)
+  return 0
+
 
 if __name__ == '__main__':
-  # When running locally, disable OAuthlib's HTTPs verification. When
-  # running in production *do not* leave this option enabled.
-  os.environ['OAUTHLIB_INSECURE_TRANSPORT'] = '1'
-  service = get_authenticated_service()
-  channels_list_by_username(service,
-      part='snippet,contentDetails,statistics',
-      forUsername='GoogleDevelopers')
+  sys.exit(main())
