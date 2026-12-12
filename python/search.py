@@ -1,67 +1,62 @@
-#!/usr/bin/python
-
-# This sample executes a search request for the specified search term.
-# Sample usage:
-#   python search.py --q=surfing --max-results=10
-# NOTE: To use the sample, you must provide a developer key obtained
-#       in the Google APIs Console. Search for "REPLACE_ME" in this code
-#       to find the correct place to provide that key..
+#!/usr/bin/env python3
+"""Search public YouTube videos, channels and playlists by keyword."""
 
 import argparse
+import html
+import os
+import sys
 
 from googleapiclient.discovery import build
 from googleapiclient.errors import HttpError
 
 
-# Set DEVELOPER_KEY to the API key value from the APIs & auth > Registered apps
-# tab of
-#   https://cloud.google.com/console
-# Please ensure that you have enabled the YouTube Data API for your project.
-DEVELOPER_KEY = 'REPLACE_ME'
-YOUTUBE_API_SERVICE_NAME = 'youtube'
-YOUTUBE_API_VERSION = 'v3'
+RESULT_TYPES = {
+    'youtube#video': ('Videos', 'videoId'),
+    'youtube#channel': ('Channels', 'channelId'),
+    'youtube#playlist': ('Playlists', 'playlistId'),
+}
 
-def youtube_search(options):
-  youtube = build(YOUTUBE_API_SERVICE_NAME, YOUTUBE_API_VERSION,
-    developerKey=DEVELOPER_KEY)
 
-  # Call the search.list method to retrieve results matching the specified
-  # query term.
-  search_response = youtube.search().list(
-    q=options.q,
-    part='id,snippet',
-    maxResults=options.max_results
-  ).execute()
+def youtube_search(youtube, query, max_results):
+  response = youtube.search().list(
+      q=query, part='snippet', maxResults=max_results).execute()
+  groups = {label: [] for label, _ in RESULT_TYPES.values()}
+  for item in response.get('items', []):
+    resource = item.get('id', {})
+    kind = resource.get('kind')
+    if kind not in RESULT_TYPES:
+      continue
+    label, id_field = RESULT_TYPES[kind]
+    if resource.get(id_field):
+      title = html.unescape(item.get('snippet', {}).get('title') or '(untitled)')
+      groups[label].append(f'{title} ({resource[id_field]})')
+  return groups
 
-  videos = []
-  channels = []
-  playlists = []
 
-  # Add each result to the appropriate list, and then display the lists of
-  # matching videos, channels, and playlists.
-  for search_result in search_response.get('items', []):
-    if search_result['id']['kind'] == 'youtube#video':
-      videos.append('%s (%s)' % (search_result['snippet']['title'],
-                                 search_result['id']['videoId']))
-    elif search_result['id']['kind'] == 'youtube#channel':
-      channels.append('%s (%s)' % (search_result['snippet']['title'],
-                                   search_result['id']['channelId']))
-    elif search_result['id']['kind'] == 'youtube#playlist':
-      playlists.append('%s (%s)' % (search_result['snippet']['title'],
-                                    search_result['id']['playlistId']))
-
-  print 'Videos:\n', '\n'.join(videos), '\n'
-  print 'Channels:\n', '\n'.join(channels), '\n'
-  print 'Playlists:\n', '\n'.join(playlists), '\n'
+def main():
+  parser = argparse.ArgumentParser(description=__doc__)
+  parser.add_argument('--q', help='Search term', default='Google')
+  parser.add_argument('--max-results', type=int, default=25, help='Results per page (1–50)')
+  options = parser.parse_args()
+  if not options.q.strip():
+    parser.error('--q cannot be empty')
+  if not 1 <= options.max_results <= 50:
+    parser.error('--max-results must be between 1 and 50')
+  key = os.getenv('YOUTUBE_API_KEY', '').strip()
+  if not key:
+    parser.error('Set YOUTUBE_API_KEY before running a search.')
+  try:
+    youtube = build('youtube', 'v3', developerKey=key)
+    for label, entries in youtube_search(youtube, options.q.strip(), options.max_results).items():
+      print(label)
+      print('\n'.join(entries) or '(none)')
+      print()
+  except HttpError as error:
+    # The request URL can include the API key. Keep it out of terminal logs.
+    print(f'YouTube request failed (HTTP {error.resp.status}).', file=sys.stderr)
+    return 1
+  return 0
 
 
 if __name__ == '__main__':
-  parser = argparse.ArgumentParser()
-  parser.add_argument('--q', help='Search term', default='Google')
-  parser.add_argument('--max-results', help='Max results', default=25)
-  args = parser.parse_args()
-
-  try:
-    youtube_search(args)
-  except HttpError, e:
-    print 'An HTTP error %d occurred:\n%s' % (e.resp.status, e.content)
+  sys.exit(main())
